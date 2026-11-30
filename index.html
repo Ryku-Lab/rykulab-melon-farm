@@ -1067,6 +1067,9 @@
             </div>
             <div class="flex items-center gap-2 self-start sm:self-auto">
               <span id="spray-total-cost" class="font-mono text-xs font-bold px-3 py-1.5 rounded-xl paper-sub txt-ochre">Paket: Rp 0</span>
+              <button onclick="openSprayImportModal()" class="admin-only px-3.5 py-2 rounded-xl btn-ochre text-xs font-bold flex items-center gap-1.5" title="Tempel jadwal semprot lengkap (JSON) sekaligus">
+                <i class="fa-solid fa-paste"></i> Tempel Jadwal
+              </button>
               <button onclick="openSprayModal()" class="admin-only px-4 py-2 rounded-xl btn-primary text-xs font-bold flex items-center gap-1.5">
                 <i class="fa-solid fa-plus"></i> Tambah Bahan Aktif
               </button>
@@ -2140,6 +2143,43 @@
           <input type="number" id="ab-item-harga" min="0" step="500" value="0" placeholder="25000" class="field-input w-full px-3 py-2 text-sm font-mono" />
         </div>
         <button type="submit" class="w-full py-2.5 rounded-xl btn-primary text-sm font-bold">Simpan Bahan Pupuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Tempel Jadwal Semprot Lengkap (Bulk JSON Import) -->
+  <div id="modal-spray-import" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="paper-panel rounded-2xl max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-extrabold text-lg txt-main">Tempel Jadwal Semprot (JSON)</h3>
+          <p class="text-[11px] txt-muted">Hanya memperbarui Protokol Semprot &amp; PHI — tidak mengubah AB Mix, Populasi, Varietas, maupun Kas.</p>
+        </div>
+        <button onclick="closeModal('modal-spray-import')" class="txt-muted hover:txt-main"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form onsubmit="applySprayImport(event)" class="space-y-3">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-semibold txt-sec" for="spray-import-json">Tempel Kode JSON Jadwal di Sini</label>
+            <button type="button" onclick="copyCurrentSprayJson()" class="text-[11px] font-semibold txt-accent hover:underline">
+              <i class="fa-regular fa-copy mr-1"></i>Salin Jadwal Saat Ini
+            </button>
+          </div>
+          <textarea id="spray-import-json" rows="8" required placeholder='{"phi": "49 HST", "items": [{"nama": "...", "kategori": "Fungisida", "dosis": "1 ml/L", "jadwal": "14, 28 HST", "target": "...", "harga": 75000}]}' class="field-input w-full px-3 py-2 text-xs font-mono leading-relaxed"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold txt-sec mb-1" for="spray-import-mode">Mode Penerapan</label>
+          <select id="spray-import-mode" class="field-input w-full px-3 py-2 text-xs font-semibold">
+            <option value="replace">Timpa Protokol Semprot Lama (Ganti Baru Semua)</option>
+            <option value="append">Tambahkan di Bawah Daftar Saat Ini</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeModal('modal-spray-import')" class="px-4 py-2 rounded-xl btn-ghost text-xs font-semibold">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl btn-primary text-xs font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-check"></i> Terapkan Jadwal
+          </button>
+        </div>
       </form>
     </div>
   </div>
@@ -3947,6 +3987,7 @@
       }
       saveState();
       renderSprayProtocolTable();
+      renderCalendarView();
       closeModal('modal-spray');
       showToast(`Bahan aktif "${payload.nama}" disimpan.`);
     }
@@ -3957,6 +3998,91 @@
       saveState();
       renderSprayProtocolTable();
       showToast('Bahan aktif dihapus dari protokol.');
+    }
+
+    function openSprayImportModal() {
+      if (!appState.isAdmin) { openModal('modal-login'); return; }
+      document.getElementById('spray-import-json').value = '';
+      document.getElementById('spray-import-mode').value = 'replace';
+      openModal('modal-spray-import');
+    }
+
+    function copyCurrentSprayJson() {
+      const exportObj = {
+        phi: appState.sprayConfig.phi || '49 HST',
+        aturanCampur: appState.sprayConfig.aturanCampur || '',
+        items: (appState.sprayProtocol || []).map(sp => ({
+          nama: sp.nama,
+          kategori: sp.kategori,
+          dosis: sp.dosis,
+          jadwal: sp.jadwal,
+          target: sp.target,
+          harga: safeNum(sp.harga, 0)
+        }))
+      };
+      const txt = JSON.stringify(exportObj, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('JSON protokol semprot saat ini disalin.'));
+      } else {
+        document.getElementById('spray-import-json').value = txt;
+        showToast('JSON protokol saat ini dimuat ke kotak teks.');
+      }
+    }
+
+    function applySprayImport(e) {
+      e.preventDefault();
+      if (!appState.isAdmin) return;
+      const raw = (document.getElementById('spray-import-json').value || '').trim();
+      const mode = document.getElementById('spray-import-mode').value;
+      try {
+        const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        const parsed = JSON.parse(cleaned);
+        let rawItems = [];
+        if (Array.isArray(parsed)) {
+          rawItems = parsed;
+        } else if (parsed && Array.isArray(parsed.items)) {
+          rawItems = parsed.items;
+          if (typeof parsed.phi === 'string' && parsed.phi.trim()) {
+            appState.sprayConfig.phi = parsed.phi.trim();
+          }
+          if (typeof parsed.aturanCampur === 'string' && parsed.aturanCampur.trim()) {
+            appState.sprayConfig.aturanCampur = parsed.aturanCampur.trim();
+          }
+        } else {
+          throw new Error('Format JSON harus berupa array atau objek dengan properti "items".');
+        }
+
+        const normalized = rawItems
+          .filter(it => it && typeof it.nama === 'string' && it.nama.trim())
+          .map((it, idx) => ({
+            id: 'sp_' + Date.now() + '_' + idx,
+            nama: it.nama.trim(),
+            kategori: (it.kategori || 'Fungisida').trim(),
+            dosis: (it.dosis || '-').trim(),
+            jadwal: (it.jadwal || '-').trim(),
+            target: (it.target || '-').trim(),
+            harga: Math.max(0, parseInt(it.harga, 10) || 0)
+          }));
+
+        if (normalized.length === 0) {
+          showToast('Tidak ditemukan bahan aktif yang valid di dalam JSON.');
+          return;
+        }
+
+        if (mode === 'replace') {
+          appState.sprayProtocol = normalized;
+        } else {
+          appState.sprayProtocol = [...(appState.sprayProtocol || []), ...normalized];
+        }
+
+        saveState();
+        renderSprayProtocolTable();
+        renderCalendarView();
+        closeModal('modal-spray-import');
+        showToast(`${normalized.length} bahan aktif berhasil diterapkan & disinkronkan ke Kalender!`);
+      } catch (err) {
+        showToast('Format JSON tidak valid. Pastikan menyalin dari { sampai } secara utuh.');
+      }
     }
 
     function openLogSemprotModal() {
