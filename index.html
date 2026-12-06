@@ -11,9 +11,13 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- MQTT.js untuk EMQX WebSocket -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-  <!-- Firebase App & Realtime Database Compat SDK -->
+  <!-- Firebase App, Auth & Realtime Database Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <!-- Konfigurasi + lapisan cloud (Auth + RTDB terstruktur) -->
+  <script src="js/firebase-config.js"></script>
+  <script src="js/cloud.js"></script>
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <!-- Google Fonts: Plus Jakarta Sans, DM Sans, JetBrains Mono -->
@@ -1806,37 +1810,41 @@
               <span id="settings-save-badge" class="font-mono text-[11px] font-bold px-2.5 py-1 rounded-lg paper-sub txt-accent">Tersimpan</span>
             </div>
 
-            <!-- Firebase Realtime Database Auto-Sync Panel -->
+            <!-- Cloud Sync Panel -->
             <div class="p-4 rounded-xl paper-sub border border-hair space-y-3">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2">
                   <i class="fa-solid fa-cloud-arrow-up txt-accent"></i>
-                  <span class="text-xs font-bold txt-main">Auto-Sync Cloud Real-Time (HP &amp; Laptop)</span>
+                  <span class="text-xs font-bold txt-main">Cloud Sync (Firebase Realtime Database)</span>
                 </div>
                 <span id="fb-sync-badge" class="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-500/15 txt-muted">Belum Terhubung</span>
               </div>
               <p class="text-[11px] txt-sec leading-relaxed">
-                Tempelkan <strong>URL Firebase Realtime Database</strong> Anda (contoh: <code class="font-mono">https://kebun-melon-default-rtdb.asia-southeast1.firebasedatabase.app</code>) dan <strong>ID Kebun</strong> yang sama di HP maupun Laptop. Setiap perubahan akan langsung tersinkron otomatis.
+                Data disimpan per bagian di <code class="font-mono">farms/kebun01</code> (config, finance, tasks, logs) — bukan satu blob — sehingga HP dan laptop tidak saling menimpa. Sinkron berjalan setelah login.
               </p>
-              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <div class="sm:col-span-8">
-                  <label class="block text-[10px] font-bold uppercase txt-muted mb-1" for="fb-db-url">URL Firebase Realtime Database</label>
-                  <input type="url" id="fb-db-url" placeholder="https://nama-project-default-rtdb.firebaseio.com" class="field-input w-full px-3 py-2 font-mono text-xs" />
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label class="block text-[10px] font-bold uppercase txt-muted mb-1" for="cloud-project">Project</label>
+                  <input type="text" id="cloud-project" readonly class="field-input w-full px-3 py-2 font-mono text-xs opacity-80" />
                 </div>
-                <div class="sm:col-span-4">
-                  <label class="block text-[10px] font-bold uppercase txt-muted mb-1" for="fb-farm-id">ID / Kode Kebun</label>
-                  <input type="text" id="fb-farm-id" placeholder="rykulab_kebun_01" class="field-input w-full px-3 py-2 font-mono text-xs" />
+                <div>
+                  <label class="block text-[10px] font-bold uppercase txt-muted mb-1" for="cloud-farm">Farm Path</label>
+                  <input type="text" id="cloud-farm" readonly class="field-input w-full px-3 py-2 font-mono text-xs opacity-80" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase txt-muted mb-1" for="cloud-device">Device</label>
+                  <input type="text" id="cloud-device" readonly value="Menunggu telemetri" class="field-input w-full px-3 py-2 font-mono text-xs opacity-80" />
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                <button onclick="connectFirebaseSync(true)" class="px-3.5 py-2 rounded-xl btn-primary text-xs font-bold flex items-center gap-1.5">
-                  <i class="fa-solid fa-link"></i> Hubungkan &amp; Auto-Sync
-                </button>
+                <a href="kebun.html" class="px-3.5 py-2 rounded-xl btn-primary text-xs font-bold flex items-center gap-1.5">
+                  <i class="fa-solid fa-seedling"></i> Manajemen Kebun (50 Lubang)
+                </a>
                 <button onclick="pushStateToFirebase(true)" class="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold flex items-center gap-1.5">
                   <i class="fa-solid fa-cloud-arrow-up"></i> Kirim Data ke Cloud
                 </button>
-                <button onclick="disconnectFirebaseSync()" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-semibold">
-                  Putuskan
+                <button onclick="connectFirebaseSync(true)" class="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold flex items-center gap-1.5">
+                  <i class="fa-solid fa-rotate"></i> Hubungkan Ulang
                 </button>
               </div>
             </div>
@@ -1864,30 +1872,37 @@
             </div>
           </div>
 
-          <!-- Change Password -->
+          <!-- Akun & Hak Akses -->
           <div class="paper-panel rounded-2xl p-6 space-y-4">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl paper-sub flex items-center justify-center txt-accent text-lg">
-                <i class="fa-solid fa-key"></i>
+                <i class="fa-solid fa-shield-halved"></i>
               </div>
               <div>
-                <h3 class="font-display font-bold text-base txt-main">Keamanan &amp; Password Admin</h3>
-                <p class="text-xs txt-muted">Password default awal: <code class="font-mono font-bold">admin123</code></p>
+                <h3 class="font-display font-bold text-base txt-main">Akun &amp; Hak Akses</h3>
+                <p class="text-xs txt-muted">Autentikasi Firebase. Password diatur lewat Firebase Console, bukan disimpan di browser.</p>
               </div>
             </div>
-            <form onsubmit="handleChangePassword(event)" class="space-y-3">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold txt-sec mb-1">Password Lama</label>
-                  <input type="password" id="old-pass" required class="field-input w-full px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold txt-sec mb-1">Password Baru</label>
-                  <input type="password" id="new-pass" required minlength="4" class="field-input w-full px-3 py-2 text-sm" />
-                </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="p-3 rounded-xl paper-sub">
+                <div class="txt-muted font-bold uppercase text-[10px]">Login sebagai</div>
+                <div id="account-email" class="font-mono font-bold txt-main mt-0.5 truncate">Belum login</div>
               </div>
-              <button type="submit" class="px-4 py-2 rounded-xl btn-primary text-xs font-bold">Simpan Password Baru</button>
-            </form>
+              <div class="p-3 rounded-xl paper-sub">
+                <div class="txt-muted font-bold uppercase text-[10px]">Role</div>
+                <div id="account-role" class="font-mono font-bold txt-main mt-0.5">—</div>
+              </div>
+              <div class="p-3 rounded-xl paper-sub">
+                <div class="txt-muted font-bold uppercase text-[10px]">Project</div>
+                <div id="account-project" class="font-mono font-bold txt-main mt-0.5 truncate">melon-nft-5684d</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openModal('modal-login')" class="px-4 py-2 rounded-xl btn-primary text-xs font-bold">Login</button>
+              <button onclick="disconnectFirebaseSync()" class="px-4 py-2 rounded-xl btn-ghost text-xs font-bold">Keluar</button>
+              <button onclick="pushStateToFirebase(true)" class="px-4 py-2 rounded-xl btn-ghost text-xs font-bold">Sinkron Sekarang</button>
+            </div>
+            <p class="text-[11px] txt-muted">Lupa password? Firebase Console &rarr; Authentication &rarr; Users &rarr; Reset password.</p>
           </div>
 
           <!-- Info Cara Akses HP & Laptop -->
@@ -1996,14 +2011,23 @@
   <div id="modal-login" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="paper-panel rounded-2xl max-w-sm w-full p-6 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="font-display font-extrabold text-lg txt-main">Login Administrator</h3>
+        <h3 class="font-display font-extrabold text-lg txt-main">Login</h3>
         <button onclick="closeModal('modal-login')" class="txt-muted hover:txt-main"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
-      <p class="text-xs txt-muted">Masuk sebagai Admin untuk menambah atau mengubah data. (Default: <strong class="font-mono">admin123</strong>)</p>
+      <p class="text-xs txt-muted">Masuk dengan akun Firebase (email &amp; password) untuk mengubah data. Pengunjung tanpa login hanya bisa melihat.</p>
       <form onsubmit="handleLogin(event)" class="space-y-3">
-        <input type="password" id="login-password-input" required placeholder="Masukkan password..." class="field-input w-full px-3.5 py-2.5 text-sm" />
-        <button type="submit" class="w-full py-2.5 rounded-xl btn-primary text-sm font-bold">Masuk Sekarang</button>
+        <div>
+          <label class="block text-xs font-semibold txt-sec mb-1">Email</label>
+          <input type="email" id="login-email-input" required autocomplete="username" placeholder="nama@email.com" class="field-input w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold txt-sec mb-1">Password</label>
+          <input type="password" id="login-password-input" required autocomplete="current-password" placeholder="Password akun" class="field-input w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <p id="login-error" class="hidden text-xs text-rose-500"></p>
+        <button type="submit" id="login-submit-btn" class="w-full py-2.5 rounded-xl btn-primary text-sm font-bold">Masuk</button>
       </form>
+      <p class="text-[11px] txt-muted">Akun dibuat di Firebase Console &rarr; Authentication &rarr; Users.</p>
     </div>
   </div>
 
@@ -2393,8 +2417,7 @@
     const DEFAULT_BG_URL = 'https://images.unsplash.com/photo-1592841200221-a6898f307baa?auto=format&fit=crop&w=1600&q=80';
 
     const DEFAULT_DATA = {
-      isAdmin: true,
-      adminPass: 'admin123',
+      isAdmin: false,
       lastSavedAt: '',
       farmProfile: {
         namaKebun: 'RYKU.LAB SMART HYDROPONIC FARM',
@@ -2528,13 +2551,8 @@
     let hasUnsavedChanges = false;
     let pendingConfirmCallback = null;
 
-    // Firebase Realtime Database Cloud Sync State
-    let fbAppInstance = null;
-    let fbDbRef = null;
-    let fbConnected = false;
+    // Cloud sync state (Firebase Auth + RTDB terstruktur)
     let isApplyingRemoteSync = false;
-    let fbPushTimer = null;
-    let lastSyncedPayloadHash = '';
 
     // SCADA Telemetry State (100% ESP32 Key Mapping)
     let mqttClient = null;
@@ -2544,6 +2562,7 @@
     let telemetryHistoryLog = [];
     let scada = {
       tds: 0, target: 900, tol: 50, suhu: 0, sens_st: 'MENUNGGU DATA',
+      alarm: false, lastSeen: 0, rtc: '',
       vbat: 0, ibat: 0, pbat: 0, vpv: 0, ipv: 0, ppv: 0, pwh: 0, pwhh: 0,
       nft_relai: false, nft_info: '--', nft_pwm: 0, jdose_on: false,
       status: 'STANDBY', sisaA: 0, sisaB: 0, fan_mode: 0, fan_act: 0,
@@ -2648,7 +2667,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         hasUnsavedChanges = false;
         updateSaveStatusUI();
-        if (fbConnected && !isApplyingRemoteSync) {
+        if (!isApplyingRemoteSync) {
           scheduleFirebasePush();
         }
       } catch (e) {
@@ -2657,27 +2676,8 @@
     }
 
     // =========================================================================
-    // 2B. FIREBASE REALTIME DATABASE AUTO-SYNC (HP <-> LAPTOP)
+    // 2B. CLOUD (FIREBASE AUTH + RTDB TERSTRUKTUR)
     // =========================================================================
-    function loadFirebaseConfig() {
-      try {
-        const raw = localStorage.getItem(FB_CONFIG_KEY);
-        if (!raw) return { dbUrl: '', farmId: 'rykulab_kebun_01', enabled: false };
-        const parsed = JSON.parse(raw);
-        return {
-          dbUrl: (parsed.dbUrl || '').trim(),
-          farmId: (parsed.farmId || 'rykulab_kebun_01').trim(),
-          enabled: Boolean(parsed.enabled)
-        };
-      } catch (e) {
-        return { dbUrl: '', farmId: 'rykulab_kebun_01', enabled: false };
-      }
-    }
-
-    function saveFirebaseConfig(cfg) {
-      localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
-    }
-
     function updateFirebaseStatusUI(status, text) {
       const hDot = document.getElementById('header-fb-dot');
       const hSub = document.getElementById('header-fb-sub');
@@ -2715,146 +2715,152 @@
     }
 
     function buildCloudSyncPayload() {
-      const clone = JSON.parse(JSON.stringify(appState));
-      // Jangan timpa status login sesi & foto base64 besar ke node utama jika tidak perlu
-      delete clone.isAdmin;
-      return clone;
+      return appState;
     }
 
     function scheduleFirebasePush() {
-      clearTimeout(fbPushTimer);
-      fbPushTimer = setTimeout(() => pushStateToFirebase(false), 450);
+      if (window.RykuCloud) RykuCloud.queueSave(appState);
     }
 
-    function pushStateToFirebase(manualNotify = false) {
-      if (!fbDbRef) {
-        if (manualNotify) showToast('Hubungkan URL Firebase Realtime Database terlebih dahulu.');
+    function pushStateToFirebase(manualNotify) {
+      if (!window.RykuCloud || !RykuCloud.getUser()) {
+        if (manualNotify) showToast('Login dulu untuk menyimpan ke cloud.');
         return;
       }
-      const payload = buildCloudSyncPayload();
-      payload._updatedAt = Date.now();
-      const hashCheck = JSON.stringify({ ...payload, _updatedAt: 0, lastSavedAt: '' });
-      lastSyncedPayloadHash = hashCheck;
-
-      fbDbRef.set(payload)
-        .then(() => {
-          updateFirebaseStatusUI('connected', `Tersinkron • ${formatTimeNow()}`);
-          if (manualNotify) showToast('Data berhasil dikirim ke Firebase Cloud.');
-        })
-        .catch(err => {
-          updateFirebaseStatusUI('error', 'Izin Ditolak / Error');
-          if (manualNotify) showToast('Gagal kirim ke Firebase: periksa Rules (.read/.write: true) & URL.');
-        });
+      RykuCloud.flushSave(appState);
+      if (manualNotify) showToast('Data dikirim ke cloud.');
     }
 
-    function connectFirebaseSync(isManual = false) {
-      const urlInput = document.getElementById('fb-db-url');
-      const idInput = document.getElementById('fb-farm-id');
-      const savedCfg = loadFirebaseConfig();
-
-      const rawUrl = (urlInput ? urlInput.value : savedCfg.dbUrl).trim().replace(/\/+$/, '');
-      const cleanFarmId = ((idInput ? idInput.value : savedCfg.farmId).trim() || 'rykulab_kebun_01').replace(/[^a-zA-Z0-9_-]/g, '_');
-
-      if (!rawUrl || !rawUrl.startsWith('https://')) {
-        if (isManual) showToast('Masukkan URL Firebase Realtime Database yang valid (diawali https://).');
-        return;
-      }
-      if (typeof firebase === 'undefined') {
-        if (isManual) showToast('SDK Firebase belum termuat (periksa koneksi internet).');
-        return;
-      }
-
-      if (urlInput) urlInput.value = rawUrl;
-      if (idInput) idInput.value = cleanFarmId;
-      saveFirebaseConfig({ dbUrl: rawUrl, farmId: cleanFarmId, enabled: true });
-
-      if (fbDbRef) {
-        try { fbDbRef.off(); } catch (e) {}
-        fbDbRef = null;
-      }
-
-      updateFirebaseStatusUI('connecting', 'Menghubungkan...');
-
+    function applyRemoteSections(sections) {
+      if (!sections) return;
+      const ARRAY_KEYS = ['transaksi', 'calendarEntries', 'logSemprot'];
+      isApplyingRemoteSync = true;
       try {
-        const appName = 'rykulab_sync_' + Math.random().toString(36).slice(2, 7);
-        fbAppInstance = firebase.initializeApp({ databaseURL: rawUrl }, appName);
-        const db = firebase.database(fbAppInstance);
-        fbDbRef = db.ref('rykulab_farms/' + cleanFarmId);
-
-        fbDbRef.on('value', snapshot => {
-          fbConnected = true;
-          const remoteData = snapshot.val();
-          if (!remoteData || typeof remoteData !== 'object') {
-            // Node cloud masih kosong: unggah data lokal saat ini sebagai data awal cloud
-            updateFirebaseStatusUI('connected', `Terhubung • ${cleanFarmId}`);
-            pushStateToFirebase(false);
-            if (isManual) showToast('Terhubung ke Firebase! Data lokal awal diunggah ke Cloud.');
-            return;
-          }
-
-          const remoteHash = JSON.stringify({ ...remoteData, _updatedAt: 0, lastSavedAt: '' });
-          if (remoteHash === lastSyncedPayloadHash) {
-            updateFirebaseStatusUI('connected', `Live • ${formatTimeNow()}`);
-            return;
-          }
-
-          lastSyncedPayloadHash = remoteHash;
-          isApplyingRemoteSync = true;
-          try {
-            const keepAdmin = appState.isAdmin;
-            appState = {
-              ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
-              ...remoteData,
-              isAdmin: keepAdmin,
-              farmProfile: { ...DEFAULT_DATA.farmProfile, ...(remoteData.farmProfile || {}) },
-              instalasiSpec: { ...DEFAULT_DATA.instalasiSpec, ...(remoteData.instalasiSpec || {}) },
-              cycle: { ...DEFAULT_DATA.cycle, ...(remoteData.cycle || {}) },
-              iotSettings: { ...DEFAULT_DATA.iotSettings, ...(remoteData.iotSettings || {}) },
-              bgSettings: { ...DEFAULT_DATA.bgSettings, ...(remoteData.bgSettings || {}) },
-              abMixConfig: { ...DEFAULT_DATA.abMixConfig, ...(remoteData.abMixConfig || {}) },
-              sprayConfig: { ...DEFAULT_DATA.sprayConfig, ...(remoteData.sprayConfig || {}) },
-              varietas: Array.isArray(remoteData.varietas) ? remoteData.varietas : [],
-              pipaRows: Array.isArray(remoteData.pipaRows) ? remoteData.pipaRows : [],
-              abMixRecipe: Array.isArray(remoteData.abMixRecipe) ? remoteData.abMixRecipe : [],
-              sprayProtocol: Array.isArray(remoteData.sprayProtocol) ? remoteData.sprayProtocol : [],
-              transaksi: Array.isArray(remoteData.transaksi) ? remoteData.transaksi : [],
-              logSemprot: Array.isArray(remoteData.logSemprot) ? remoteData.logSemprot : [],
-              calendarEntries: Array.isArray(remoteData.calendarEntries) ? remoteData.calendarEntries : []
-            };
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-            syncProfileAndInstalasiInputs();
-            applyBackgroundSettings();
-            renderRoleUI();
-            recalculateAll();
-            updateSaveStatusUI();
-          } finally {
-            isApplyingRemoteSync = false;
-          }
-
-          updateFirebaseStatusUI('connected', `Sync Masuk • ${formatTimeNow()}`);
-          if (isManual) showToast('Auto-Sync Firebase aktif! Data HP & Laptop tersinkron.');
-        }, err => {
-          fbConnected = false;
-          updateFirebaseStatusUI('error', 'Akses Ditolak');
-          if (isManual) showToast('Gagal membaca Firebase: pastikan Realtime Database Rules mengizinkan read/write.');
+        Object.keys(sections).forEach(function (node) {
+          const val = sections[node];
+          if (!val) return;
+          const keys = (window.RykuCloud && RykuCloud.SECTIONS[node]) || [];
+          keys.forEach(function (k) {
+            if (val[k] === undefined) return;
+            let v = val[k];
+            if (ARRAY_KEYS.indexOf(k) >= 0 && !Array.isArray(v) && typeof v === 'object') {
+              v = Object.keys(v).sort(function (a, b) { return Number(a) - Number(b); }).map(function (key) { return v[key]; });
+            }
+            appState[k] = v;
+          });
         });
-      } catch (e) {
-        fbConnected = false;
-        updateFirebaseStatusUI('error', 'URL Tidak Valid');
-        if (isManual) showToast('Gagal inisialisasi Firebase. Periksa format URL Database Anda.');
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        syncProfileAndInstalasiInputs();
+        recalculateAll();
+        renderCalendarView();
+        renderRoleUI();
+        updateSaveStatusUI();
+        if (sections.config === null && window.RykuCloud && RykuCloud.isAdmin()) {
+          setTimeout(function () { pushStateToFirebase(false); }, 300);
+        }
+      } finally {
+        isApplyingRemoteSync = false;
       }
+    }
+
+    function onCloudAuth(info) {
+      const cfg = window.RYKU_FIREBASE || {};
+      const emailEl = document.getElementById('account-email');
+      const roleEl = document.getElementById('account-role');
+      const projEl = document.getElementById('account-project');
+      if (projEl) projEl.textContent = cfg.projectId || '—';
+      if (emailEl) emailEl.textContent = info.user ? info.user.email : 'Belum login';
+      if (roleEl) roleEl.textContent = info.role || (info.user ? 'tanpa role' : '—');
+
+      appState.isAdmin = info.role === 'admin' || info.role === 'worker';
+      renderRoleUI();
+      recalculateAll();
+
+      if (!info.configured) {
+        showToast('Firebase belum dikonfigurasi: isi apiKey di js/firebase-config.js');
+      } else if (info.user && !info.role) {
+        showToast('Akun belum punya role. Set /users/<UID>/role = admin');
+      }
+    }
+
+    function onCloudLive(data) {
+      if (!data) return;
+      const devEl = document.getElementById('cloud-device');
+      if (devEl) {
+        const t = data.ts ? new Date(data.ts).toLocaleTimeString('id-ID') : 'live';
+        devEl.value = (data.dev || 'ESP32') + ' • ' + t;
+      }
+      scada.lastSeen = safeNum(data.ts, Date.now());
+      scada.alarm = Boolean(data.alarm);
+      scada.rtc = data.rtc || '';
+      applyEsp32Payload({
+        tds: data.tds, suhu: data.suhu, target: data.target, tol: data.tol,
+        sisaA: data.sisaA, sisaB: data.sisaB,
+        vpv: data.vpv, ipv: data.ipv, ppv: data.ppv,
+        vbat: data.vbat, ibat: data.ibat, pbat: data.pbat,
+        pwh: data.pwh, pwhh: data.pvwh,
+        nft_relai: data.nft === 1 || data.nft === true,
+        nft_pwm: data.nspd,
+        jdose_on: data.auto === 1 || data.auto === true,
+        fan_act: data.fan, fan_mode: data.fanMode || 0,
+        status: data.status, alarm: data.alarm,
+        rssi: data.rssi, ip: data.ip, w_ssid: data.ssid,
+        sens_st: data.alarm ? 'ALARM' : 'NORMAL',
+        agro: 'Cloud • ' + (data.status || ''),
+        mq_st: 'RTDB'
+      }, 'CLOUD');
+      if (!cloudHistoryLoaded) {
+        cloudHistoryLoaded = true;
+        loadRecentHistory();
+      }
+    }
+
+    let cloudHistoryLoaded = false;
+
+    async function loadRecentHistory() {
+      if (!window.RykuCloud) return;
+      try {
+        const rows = await RykuCloud.recentReadings(24);
+        if (!rows.length) return;
+        scada.h_tds = rows.map(function (r) { return safeNum(r.value.tds, 0); });
+        scada.h_suhu = rows.map(function (r) { return safeNum(r.value.suhu, 0); });
+        updateTelemetryChart();
+      } catch (e) { /* riwayat opsional */ }
+    }
+
+    function connectFirebaseSync(isManual) {
+      if (!window.RykuCloud) return;
+      if (!RykuCloud.isConfigured()) {
+        showToast('Isi apiKey Firebase di js/firebase-config.js');
+        return;
+      }
+      if (!RykuCloud.getUser()) {
+        openModal('modal-login');
+        return;
+      }
+      if (isManual) showToast('Cloud aktif • ' + RykuCloud.getUser().email);
     }
 
     function disconnectFirebaseSync() {
-      if (fbDbRef) {
-        try { fbDbRef.off(); } catch (e) {}
-        fbDbRef = null;
-      }
-      fbConnected = false;
-      const cfg = loadFirebaseConfig();
-      saveFirebaseConfig({ ...cfg, enabled: false });
-      updateFirebaseStatusUI('offline');
-      showToast('Auto-Sync Firebase diputuskan (beralih ke penyimpanan lokal).');
+      if (!window.RykuCloud) return;
+      RykuCloud.signOut();
+      showToast('Keluar dari akun cloud.');
+    }
+
+    function initCloud() {
+      if (!window.RykuCloud) return;
+      const cfg = window.RYKU_FIREBASE || {};
+      const projEl = document.getElementById('cloud-project');
+      const farmEl = document.getElementById('cloud-farm');
+      if (projEl) projEl.value = cfg.projectId || '—';
+      if (farmEl) farmEl.value = cfg.farmPath || '—';
+
+      RykuCloud.init({
+        onAuth: onCloudAuth,
+        onRemote: applyRemoteSections,
+        onLive: onCloudLive,
+        onStatus: function (status, text) { updateFirebaseStatusUI(status, text); }
+      });
     }
 
     function syncIotSettingsToState() {
@@ -2931,14 +2937,12 @@
     function executeResetToZero() {
       if (!appState.isAdmin) return;
       const keepAdmin = appState.isAdmin;
-      const keepPass = appState.adminPass;
       const keepProfile = { ...appState.farmProfile };
       const keepIot = { ...appState.iotSettings };
       const keepBg = { ...appState.bgSettings };
 
       appState = {
         isAdmin: keepAdmin,
-        adminPass: keepPass,
         lastSavedAt: '',
         farmProfile: keepProfile,
         instalasiSpec: {
@@ -2979,10 +2983,8 @@
     function executeLoadDefaultSample() {
       if (!appState.isAdmin) return;
       const keepAdmin = appState.isAdmin;
-      const keepPass = appState.adminPass;
       appState = JSON.parse(JSON.stringify(DEFAULT_DATA));
       appState.isAdmin = keepAdmin;
-      appState.adminPass = keepPass;
 
       syncProfileAndInstalasiInputs();
       applyBackgroundSettings();
@@ -3234,41 +3236,38 @@
       }
     }
 
-    function handleLogin(e) {
+    async function handleLogin(e) {
       e.preventDefault();
-      if (document.getElementById('login-password-input').value === appState.adminPass) {
-        appState.isAdmin = true;
-        saveState();
-        renderRoleUI();
-        recalculateAll();
-        closeModal('modal-login');
+      const email = document.getElementById('login-email-input').value;
+      const pass = document.getElementById('login-password-input').value;
+      const errEl = document.getElementById('login-error');
+      const btn = document.getElementById('login-submit-btn');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa...';
+      try {
+        await RykuCloud.signIn(email, pass);
         document.getElementById('login-password-input').value = '';
-        showToast('Berhasil masuk sebagai Administrator.');
-      } else {
-        showToast('Password salah! Default: admin123');
+        closeModal('modal-login');
+        showToast('Berhasil masuk.');
+      } catch (err) {
+        const map = {
+          'auth/invalid-credential': 'Email atau password salah.',
+          'auth/invalid-login-credentials': 'Email atau password salah.',
+          'auth/user-not-found': 'Akun tidak ditemukan.',
+          'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi nanti.',
+          'auth/network-request-failed': 'Jaringan bermasalah.'
+        };
+        errEl.textContent = map[err.code] || err.message || 'Login gagal.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Masuk';
       }
     }
 
     function logoutAdmin() {
-      appState.isAdmin = false;
-      saveState();
-      renderRoleUI();
-      recalculateAll();
-      renderCalendarView();
-      showToast('Beralih ke Mode Pengunjung (Read-Only).');
-    }
-
-    function handleChangePassword(e) {
-      e.preventDefault();
-      if (!appState.isAdmin) return;
-      if (document.getElementById('old-pass').value !== appState.adminPass) {
-        showToast('Password lama tidak sesuai.');
-        return;
-      }
-      appState.adminPass = document.getElementById('new-pass').value;
-      saveState();
-      e.target.reset();
-      showToast('Password Administrator diperbarui.');
+      disconnectFirebaseSync();
     }
 
     // =========================================================================
@@ -4666,22 +4665,27 @@
       }
     }
 
-    function sendMqttCommand(action) {
+    async function sendMqttCommand(action) {
       if (!appState.isAdmin) {
         showToast('Login sebagai Admin untuk mengirim perintah aktuator.');
         return;
       }
-      const cmdTopic = (document.getElementById('iot-mqtt-cmd-topic').value || '').trim() || DEFAULT_DATA.iotSettings.mqttCmdTopic;
-      const payload = JSON.stringify({ cmd: action, ts: Date.now() });
-      if (mqttClient && mqttConnected) {
-        mqttClient.publish(cmdTopic, payload);
-        showToast(`Perintah "${action}" dikirim ke ${cmdTopic}`);
-      } else {
-        if (action === 'pump_toggle') scada.nft_relai = !scada.nft_relai;
-        if (action === 'dose_now') scada.tds += 25;
-        if (action === 'fan_toggle') scada.fan_mode = scada.fan_mode === 0 ? 1 : 0;
-        updateTelemetryUI();
-        showToast(`Simulasi perintah "${action}" dijalankan (MQTT offline).`);
+      let cmd = action;
+      if (action === 'pump_toggle') cmd = scada.nft_relai ? 'NFT_OFF' : 'NFT_ON';
+      if (action === 'dose_now') cmd = 'SUNTIK_10ML';
+      if (action === 'fan_toggle') cmd = scada.fan_mode === 0 ? 'FAN_OFF' : 'FAN_AUTO';
+
+      try {
+        await RykuCloud.sendCommand(cmd);
+        showToast('Perintah "' + cmd + '" dikirim ke perangkat (maks 10 detik).');
+      } catch (err) {
+        if (mqttClient && mqttConnected) {
+          const cmdTopic = (document.getElementById('iot-mqtt-cmd-topic').value || '').trim() || DEFAULT_DATA.iotSettings.mqttCmdTopic;
+          mqttClient.publish(cmdTopic, cmd);
+          showToast('Perintah "' + cmd + '" dikirim via MQTT lokal.');
+        } else {
+          showToast('Gagal kirim perintah: login cloud diperlukan.');
+        }
       }
     }
 
@@ -5283,19 +5287,12 @@
       applyBackgroundSettings();
       syncProfileAndInstalasiInputs();
 
-      const fbCfg = loadFirebaseConfig();
-      if (document.getElementById('fb-db-url')) document.getElementById('fb-db-url').value = fbCfg.dbUrl || '';
-      if (document.getElementById('fb-farm-id')) document.getElementById('fb-farm-id').value = fbCfg.farmId || 'rykulab_kebun_01';
-
       renderRoleUI();
       recalculateAll();
       updateSaveStatusUI();
       updateTelemetryUI();
       updateTelemetryChart();
-      connectMqttBroker();
-      if (fbCfg.enabled && fbCfg.dbUrl) {
-        connectFirebaseSync(false);
-      }
+      initCloud();
     };
   </script>
 </body>

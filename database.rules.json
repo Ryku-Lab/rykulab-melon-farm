@@ -1,0 +1,72 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+
+    "farms": {
+      "$farm": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/role').exists()",
+
+        "config": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'"
+        },
+
+        "holes": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'"
+        },
+
+        "plants": {
+          ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'worker')"
+        },
+
+        "fruits": {
+          ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'worker')"
+        },
+
+        "finance": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'"
+        },
+
+        "tasks": {
+          ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'worker')"
+        },
+
+        "logs": {
+          ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'worker')"
+        },
+
+        "live": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'device'"
+        },
+
+        "readings": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'device'"
+        },
+
+        "daily": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'device'"
+        },
+
+        "devices": {
+          "$dev": {
+            ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'device' || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+          }
+        },
+
+        "commands": {
+          ".indexOn": ["status"],
+          "$cmd": {
+            ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || (root.child('users/' + auth.uid + '/role').val() === 'device' && newData.child('status').val() === 'ack' && newData.child('cmd').val() === data.child('cmd').val()))"
+          }
+        }
+      }
+    }
+  }
+}

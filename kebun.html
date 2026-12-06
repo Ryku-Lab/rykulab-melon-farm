@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manajemen Kebun • 50 Lubang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/cloud.js"></script>
+  <style>
+    :root { color-scheme: light; }
+    body { background:#f4f1e8; color:#14251f; font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+    .mono { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; }
+    .card { background:#fffdf7; border:1px solid #e3ddcc; border-radius:16px; }
+    .hole { background:#fffdf7; border:1px solid #e3ddcc; border-radius:12px; padding:8px; }
+    .hole.dead { border-color:#f1b6b6; background:#fff5f5; }
+    .plant { display:block; width:100%; text-align:left; border-radius:8px; padding:5px 7px; margin-top:5px; font-size:11px; border:1px solid transparent; }
+    .plant.hidup { background:#e8f5ee; color:#0f5c42; }
+    .plant.mati { background:#fdeaea; color:#a32a2a; }
+    .plant.afkir { background:#f2efe6; color:#6b6353; }
+    .fruit { display:inline-block; font-size:9px; padding:1px 5px; border-radius:999px; margin-right:3px; border:1px solid; }
+    .fruit.kosong { border-color:#d6d0c0; color:#8b8474; }
+    .fruit.set { border-color:#93c5a8; background:#e8f5ee; color:#0f5c42; }
+    .fruit.abort { border-color:#f0b4b4; background:#fdeaea; color:#a32a2a; }
+    .fruit.panen { border-color:#e3c26a; background:#fdf3d8; color:#8a6412; }
+    .chip { font-size:10px; padding:3px 8px; border-radius:999px; border:1px solid #e3ddcc; background:#fffdf7; }
+    .chip.active { background:#0f5c42; color:#fff; border-color:#0f5c42; }
+    .btn { border-radius:10px; padding:8px 12px; font-size:12px; font-weight:600; }
+    .btn-primary { background:#0f5c42; color:#fff; }
+    .btn-primary:hover { background:#0b4733; }
+    .btn-ghost { background:#fffdf7; border:1px solid #e3ddcc; color:#14251f; }
+    dialog::backdrop { background: rgba(10,20,16,.55); }
+    dialog { border:0; border-radius:18px; padding:0; width:min(520px, 94vw); background:#fffdf7; color:#14251f; }
+    .field { width:100%; border:1px solid #ddd6c4; border-radius:10px; padding:8px 10px; font-size:13px; background:#fffdf7; }
+    .field:focus { outline:2px solid #93c5a8; }
+    .muted { color:#6f6a5c; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <header class="sticky top-0 z-30 bg-[#0d221b] text-[#f5f4ef] border-b border-emerald-950">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+      <a href="index.html" class="mono text-xs px-2 py-1 rounded border border-white/15 hover:bg-white/10">← Dashboard</a>
+      <div class="font-bold text-sm sm:text-base">Manajemen Kebun</div>
+      <div class="mono text-[10px] px-2 py-0.5 rounded bg-emerald-400/15 text-emerald-200">NFT 50 Lubang</div>
+      <div class="ml-auto flex items-center gap-2 text-[11px]">
+        <span id="live-chip" class="mono px-2 py-1 rounded bg-black/30 border border-white/10">Menunggu telemetri…</span>
+        <span id="user-chip" class="mono px-2 py-1 rounded bg-black/30 border border-white/10">Belum login</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-4 space-y-4">
+    <div id="banner" class="hidden rounded-xl border p-3 text-xs"></div>
+
+    <!-- Login / gate -->
+    <section id="gate" class="card p-5 hidden">
+      <h2 class="font-bold text-lg">Masuk untuk membuka data kebun</h2>
+      <p class="text-xs muted mt-1">Akun Firebase. Hubungi admin kalau belum punya akses.</p>
+      <form id="login-form" class="grid sm:grid-cols-[1fr_1fr_auto] gap-2 mt-3">
+        <input class="field" id="email" type="email" placeholder="email" autocomplete="username" required />
+        <input class="field" id="pass" type="password" placeholder="password" autocomplete="current-password" required />
+        <button class="btn btn-primary" type="submit">Masuk</button>
+      </form>
+      <p id="login-err" class="text-xs text-rose-600 mt-2 hidden"></p>
+    </section>
+
+    <!-- Ringkasan -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="card p-3"><div class="text-[10px] uppercase muted font-bold">Lubang</div><div id="stat-holes" class="mono text-2xl font-bold">0</div></div>
+      <div class="card p-3"><div class="text-[10px] uppercase muted font-bold">Tanaman hidup</div><div id="stat-plants" class="mono text-2xl font-bold">0</div></div>
+      <div class="card p-3"><div class="text-[10px] uppercase muted font-bold">Buah set</div><div id="stat-fruit-set" class="mono text-2xl font-bold">0</div></div>
+      <div class="card p-3"><div class="text-[10px] uppercase muted font-bold">Buah panen</div><div id="stat-fruit-panen" class="mono text-2xl font-bold">0</div></div>
+    </section>
+
+    <section id="empty" class="card p-5 hidden">
+      <h2 class="font-bold">Belum ada data lubang</h2>
+      <p class="text-xs muted mt-1">Buat struktur 50 lubang × 2 tanaman × 2 buah. Data yang sudah ada tidak akan ditimpa.</p>
+      <button id="btn-init" class="btn btn-primary mt-3">Buat 50 Lubang / 100 Tanaman / 200 Buah</button>
+    </section>
+
+    <!-- Aksi massal -->
+    <section id="bulk" class="card p-4 hidden">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold uppercase muted">Aksi massal</span>
+        <select id="bulk-block" class="field w-auto"></select>
+        <button class="btn btn-ghost" data-bulk="set-f1">Set F1 semua</button>
+        <button class="btn btn-ghost" data-bulk="panen-f1">Panen F1 yang set</button>
+        <button class="btn btn-ghost" data-bulk="abort-f2">Abort F2 semua</button>
+        <button class="btn btn-ghost" data-bulk="hidup">Tandai semua tanaman hidup</button>
+      </div>
+    </section>
+
+    <section id="grid" class="space-y-4"></section>
+  </main>
+
+  <dialog id="plant-dialog">
+    <form method="dialog" class="p-5 space-y-3" id="plant-form">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="dlg-title" class="font-bold text-lg">Tanaman</h3>
+          <p id="dlg-sub" class="text-xs muted"></p>
+        </div>
+        <button type="submit" class="btn btn-ghost" value="cancel">Tutup</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <label class="text-xs">Varietas
+          <input id="dlg-variety" class="field mt-1" />
+        </label>
+        <label class="text-xs">Status tanaman
+          <select id="dlg-status" class="field mt-1">
+            <option value="hidup">Hidup</option>
+            <option value="mati">Mati</option>
+            <option value="afkir">Afkir</option>
+          </select>
+        </label>
+      </div>
+      <label class="text-xs block">Catatan
+        <textarea id="dlg-note" class="field mt-1" rows="2"></textarea>
+      </label>
+
+      <div class="space-y-2">
+        <div class="text-xs font-bold uppercase muted">Buah</div>
+        <div id="dlg-fruits" class="grid sm:grid-cols-2 gap-2"></div>
+      </div>
+
+      <button type="button" id="btn-save" class="btn btn-primary w-full">Simpan perubahan</button>
+    </form>
+  </dialog>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const BLOCKS = [
+        { id: 'B01', holes: 9 }, { id: 'B02', holes: 8 }, { id: 'B03', holes: 9 },
+        { id: 'B04', holes: 8 }, { id: 'B05', holes: 8 }, { id: 'B06', holes: 8 }
+      ];
+      const FRUIT_SLOTS = [1, 2];
+      const PLANT_SLOTS = [1, 2];
+
+      let role = null;
+      let holes = {}, plants = {}, fruits = {};
+      let current = null; // { plantId }
+      let unsubs = [];
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const pad = (n) => String(n).padStart(2, '0');
+      const today = () => new Date().toISOString().slice(0, 10);
+      const canEdit = () => role === 'admin' || role === 'worker';
+
+      function banner(msg, kind) {
+        const el = $('banner');
+        el.className = 'rounded-xl border p-3 text-xs ' + (kind === 'error'
+          ? 'border-rose-300 bg-rose-50 text-rose-700'
+          : 'border-amber-300 bg-amber-50 text-amber-800');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      }
+
+      function loginError(msg) {
+        const el = $('login-err');
+        el.textContent = msg;
+        el.classList.toggle('hidden', !msg);
+      }
+
+      /* ---------- auth ---------- */
+      function boot() {
+        if (!window.RykuCloud) { banner('js/cloud.js gagal dimuat.', 'error'); return; }
+        if (!RykuCloud.isConfigured()) {
+          $('gate').classList.remove('hidden');
+          banner('apiKey Firebase belum diisi di js/firebase-config.js', 'error');
+          return;
+        }
+        RykuCloud.init({ onAuth: onAuth, onLive: onLive, onStatus: onStatus });
+      }
+
+      function onStatus(state, text) {
+        if (state === 'error') banner(text, 'error');
+      }
+
+      function onAuth(info) {
+        role = info.role;
+        $('user-chip').textContent = info.user ? (info.user.email + (role ? ' • ' + role : '')) : 'Belum login';
+        $('gate').classList.toggle('hidden', !!info.user);
+        if (!info.user) { detachAll(); return; }
+        if (!info.role) { banner('Akun ini belum punya role. Set /users/<UID>/role = admin di Firebase.', 'error'); return; }
+        attach();
+      }
+
+      $('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        loginError('');
+        try {
+          await RykuCloud.signIn($('email').value, $('pass').value);
+          $('pass').value = '';
+        } catch (err) {
+          loginError(err.code === 'auth/invalid-credential' ? 'Email atau password salah.' : (err.message || 'Login gagal.'));
+        }
+      });
+
+      /* ---------- data ---------- */
+      function detachAll() {
+        unsubs.forEach(fn => { try { fn(); } catch (e) {} });
+        unsubs = [];
+        holes = {}; plants = {}; fruits = {};
+        render();
+      }
+
+      function attach() {
+        detachAll();
+        ['holes', 'plants', 'fruits'].forEach(node => {
+          const r = RykuCloud.ref(RykuCloud.farmRef(node));
+          const cb = (snap) => {
+            const val = snap.val() || {};
+            if (node === 'holes') holes = val;
+            if (node === 'plants') plants = val;
+            if (node === 'fruits') fruits = val;
+            render();
+          };
+          r.on('value', cb);
+          unsubs.push(() => r.off('value', cb));
+        });
+      }
+
+      function onLive(d) {
+        if (!d) return;
+        $('live-chip').textContent = 'TDS ' + (d.tds != null ? Math.round(d.tds) : '—') + ' ppm • ' +
+          (d.suhu != null ? d.suhu.toFixed(1) : '—') + ' °C';
+      }
+
+      /* ---------- init 50/100/200 ---------- */
+      async function createStructure() {
+        if (!canEdit()) { banner('Hanya admin yang bisa membuat struktur.', 'error'); return; }
+        if (!confirm('Buat 50 lubang, 100 tanaman, 200 buah? Data yang sudah ada tidak ditimpa.')) return;
+        const h = {}, p = {}, f = {};
+        let n = 0;
+        BLOCKS.forEach(block => {
+          for (let i = 1; i <= block.holes; i++) {
+            n++;
+            const holeId = 'H' + pad(n);
+            h[holeId] = { block: block.id, no: n };
+            PLANT_SLOTS.forEach(slot => {
+              const plantId = holeId + '-P' + slot;
+              p[plantId] = { hole: holeId, block: block.id, slot: slot, variety: '', status: 'hidup', note: '', plantedAt: '' };
+              FRUIT_SLOTS.forEach(fs => {
+                f[plantId + '-F' + fs] = { plant: plantId, hole: holeId, block: block.id, slot: fs, status: 'kosong', weightKg: 0, setAt: '', harvestedAt: '' };
+              });
+            });
+          }
+        });
+        try {
+          await RykuCloud.ref(RykuCloud.farmRef('holes')).update(h);
+          await RykuCloud.ref(RykuCloud.farmRef('plants')).update(p);
+          await RykuCloud.ref(RykuCloud.farmRef('fruits')).update(f);
+          banner('Struktur dibuat: 50 lubang, 100 tanaman, 200 buah.', 'info');
+        } catch (e) {
+          banner('Gagal membuat struktur: ' + (e.message || e.code), 'error');
+        }
+      }
+
+      /* ---------- render ---------- */
+      function counts() {
+        const pl = Object.values(plants);
+        const fr = Object.values(fruits);
+        return {
+          holes: Object.keys(holes).length,
+          alive: pl.filter(x => x.status === 'hidup').length,
+          set: fr.filter(x => x.status === 'set').length,
+          panen: fr.filter(x => x.status === 'panen').length
+        };
+      }
+
+      function fruitChips(plantId) {
+        return FRUIT_SLOTS.map(slot => {
+          const fr = fruits[plantId + '-F' + slot] || { status: 'kosong' };
+          return '<span class="fruit ' + esc(fr.status) + '">F' + slot + ' ' + esc(fr.status) + '</span>';
+        }).join('');
+      }
+
+      function render() {
+        const c = counts();
+        $('stat-holes').textContent = c.holes;
+        $('stat-plants').textContent = c.alive;
+        $('stat-fruit-set').textContent = c.set;
+        $('stat-fruit-panen').textContent = c.panen;
+
+        const hasData = c.holes > 0;
+        $('empty').classList.toggle('hidden', hasData);
+        $('bulk').classList.toggle('hidden', !hasData || !canEdit());
+        $('btn-init').classList.toggle('hidden', role !== 'admin');
+
+        const sel = $('bulk-block');
+        if (sel.options.length !== BLOCKS.length + 1) {
+          sel.innerHTML = '<option value="ALL">Semua blok</option>' +
+            BLOCKS.map(b => '<option value="' + b.id + '">' + b.id + '</option>').join('');
+        }
+
+        if (!hasData) { $('grid').innerHTML = ''; return; }
+
+        $('grid').innerHTML = BLOCKS.map(block => {
+          const ids = Object.keys(holes).filter(k => holes[k].block === block.id)
+            .sort((a, b) => holes[a].no - holes[b].no);
+          if (!ids.length) return '';
+          return '<div class="card p-3">' +
+            '<div class="flex items-center justify-between mb-2">' +
+              '<div class="font-bold text-sm">' + block.id + ' <span class="muted font-normal text-xs">(' + ids.length + ' lubang)</span></div>' +
+            '</div>' +
+            '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">' +
+            ids.map(hid => {
+              const plantIds = PLANT_SLOTS.map(s => hid + '-P' + s);
+              const anyDead = plantIds.every(pid => (plants[pid] || {}).status && plants[pid].status !== 'hidup');
+              return '<div class="hole ' + (anyDead ? 'dead' : '') + '">' +
+                '<div class="mono text-[10px] muted">' + hid + '</div>' +
+                plantIds.map(pid => {
+                  const p = plants[pid];
+                  if (!p) return '';
+                  return '<button class="plant ' + esc(p.status) + '" data-plant="' + pid + '">' +
+                    '<span class="font-bold">P' + p.slot + '</span> ' +
+                    '<span class="opacity-70">' + esc(p.variety || '—') + '</span>' +
+                    '<div class="mt-1">' + fruitChips(pid) + '</div>' +
+                  '</button>';
+                }).join('') +
+              '</div>';
+            }).join('') +
+            '</div></div>';
+        }).join('');
+
+        document.querySelectorAll('[data-plant]').forEach(btn => {
+          btn.addEventListener('click', () => openPlant(btn.getAttribute('data-plant')));
+        });
+      }
+
+      /* ---------- plant dialog ---------- */
+      function openPlant(plantId) {
+        const p = plants[plantId];
+        if (!p) return;
+        current = { plantId };
+        $('dlg-title').textContent = plantId.replace('-', ' • ');
+        $('dlg-sub').textContent = 'Blok ' + p.block + ' • ' + (p.variety || 'varietas belum diisi');
+        $('dlg-variety').value = p.variety || '';
+        $('dlg-status').value = p.status || 'hidup';
+        $('dlg-note').value = p.note || '';
+        $('dlg-variety').disabled = !canEdit();
+        $('dlg-status').disabled = !canEdit();
+        $('dlg-note').disabled = !canEdit();
+        $('btn-save').classList.toggle('hidden', !canEdit());
+
+        $('dlg-fruits').innerHTML = FRUIT_SLOTS.map(slot => {
+          const id = plantId + '-F' + slot;
+          const fr = fruits[id] || { status: 'kosong' };
+          return '<div class="rounded-xl border border-[#e3ddcc] p-3 space-y-2">' +
+            '<div class="flex items-center justify-between"><span class="mono text-xs font-bold">Buah F' + slot + '</span>' +
+              '<span class="fruit ' + esc(fr.status) + '">' + esc(fr.status) + '</span></div>' +
+            '<select class="field" data-fruit-status="' + id + '" ' + (canEdit() ? '' : 'disabled') + '>' +
+              ['kosong', 'set', 'abort', 'panen'].map(s => '<option value="' + s + '"' + (fr.status === s ? ' selected' : '') + '>' + s + '</option>').join('') +
+            '</select>' +
+            '<input class="field" type="number" step="0.01" min="0" placeholder="bobot kg" data-fruit-weight="' + id + '" value="' + (fr.weightKg || '') + '" ' + (canEdit() ? '' : 'disabled') + ' />' +
+          '</div>';
+        }).join('');
+
+        $('plant-dialog').showModal();
+      }
+
+      $('btn-save').addEventListener('click', async () => {
+        if (!current || !canEdit()) return;
+        const plantId = current.plantId;
+        const updates = {};
+        updates['plants/' + plantId] = {
+          ...plants[plantId],
+          variety: $('dlg-variety').value.trim(),
+          status: $('dlg-status').value,
+          note: $('dlg-note').value.trim()
+        };
+        document.querySelectorAll('[data-fruit-status]').forEach(sel => {
+          const id = sel.getAttribute('data-fruit-status');
+          const prev = fruits[id] || { status: 'kosong' };
+          const status = sel.value;
+          const weightEl = document.querySelector('[data-fruit-weight="' + id + '"]');
+          const weightKg = Number(weightEl.value || 0);
+          const next = { ...prev, status: status, weightKg: weightKg };
+          if (status === 'set' && !next.setAt) next.setAt = today();
+          if (status === 'panen' && !next.harvestedAt) next.harvestedAt = today();
+          updates['fruits/' + id] = next;
+        });
+        try {
+          await RykuCloud.ref(RykuCloud.farmRef()).update(updates);
+          $('plant-dialog').close();
+        } catch (e) {
+          banner('Gagal menyimpan: ' + (e.message || e.code), 'error');
+        }
+      });
+
+      $('btn-init').addEventListener('click', createStructure);
+
+      /* ---------- bulk ---------- */
+      document.querySelectorAll('[data-bulk]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!canEdit()) return;
+          const action = btn.getAttribute('data-bulk');
+          const block = $('bulk-block').value;
+          const inBlock = (x) => block === 'ALL' || x.block === block;
+          const updates = {};
+          if (action === 'hidup') {
+            Object.entries(plants).filter(([, p]) => inBlock(p)).forEach(([id, p]) => {
+              updates['plants/' + id] = { ...p, status: 'hidup' };
+            });
+          } else {
+            const slot = action.endsWith('f1') ? 1 : 2;
+            const status = action.startsWith('set') ? 'set' : (action.startsWith('panen') ? 'panen' : 'abort');
+            Object.entries(fruits).filter(([, f]) => inBlock(f) && f.slot === slot).forEach(([id, f]) => {
+              if (status === 'panen' && f.status !== 'set') return;
+              const next = { ...f, status: status };
+              if (status === 'set' && !next.setAt) next.setAt = today();
+              if (status === 'panen') next.harvestedAt = today();
+              updates['fruits/' + id] = next;
+            });
+          }
+          if (!Object.keys(updates).length) { banner('Tidak ada data yang cocok.', 'info'); return; }
+          try {
+            await RykuCloud.ref(RykuCloud.farmRef()).update(updates);
+            banner('Aksi massal selesai: ' + Object.keys(updates).length + ' record.', 'info');
+          } catch (e) {
+            banner('Gagal: ' + (e.message || e.code), 'error');
+          }
+        });
+      });
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
