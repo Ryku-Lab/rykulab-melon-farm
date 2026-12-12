@@ -12,8 +12,12 @@ Sistem manajemen kebun melon hidroponik NFT (Nutrient Film Technique): dashboard
 | `js/cloud.js` | Auth + RTDB terstruktur (per node, bukan blob) |
 | `database.rules.json` | Aturan akses admin / device / viewer |
 | `firmware/` | Sketch ESP32 |
+| `assets/branding/` | Logo & ikon aplikasi (RykuLab) |
+| `mobile/` | Proyek Android (Capacitor) — lihat `docs/BUILD-ANDROID.md` |
+| `.github/workflows/android-apk.yml` | Build APK otomatis di GitHub Actions |
 | `docs/SCHEMA.md` | Skema data & alur telemetri |
 | `docs/SETUP.md` | Panduan Firebase Console + ESP32 (wajib dibaca sekali) |
+| `docs/BUILD-ANDROID.md` | Cara build & install aplikasi Android |
 
 ## Setup (sekali saja)
 

@@ -10,7 +10,7 @@
   // node RTDB -> field appState
   const SECTIONS = {
     config: ['farmProfile', 'instalasiSpec', 'cycle', 'varietas', 'pipaRows',
-             'abMixConfig', 'abMixRecipe', 'sprayConfig', 'sprayProtocol'],
+             'abMixConfig', 'abMixRecipe', 'sprayConfig', 'sprayProtocol', 'bgSettings'],
     tasks: ['calendarEntries'],
     finance: ['transaksi'],
     logs: ['logSemprot']

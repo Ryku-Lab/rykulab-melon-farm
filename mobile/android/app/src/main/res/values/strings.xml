@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RykuLab</string>
+    <string name="title_activity_main">RykuLab</string>
+    <string name="package_name">com.rykulab.farm</string>
+    <string name="custom_url_scheme">com.rykulab.farm</string>
+</resources>

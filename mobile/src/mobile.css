@@ -1,0 +1,27 @@
+/* Penyesuaian khusus aplikasi Android (Capacitor) */
+html.native-app,
+html.native-app body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.native-app header {
+  padding-top: env(safe-area-inset-top);
+}
+
+html.native-app #bottom-nav {
+  padding-bottom: calc(0.375rem + env(safe-area-inset-bottom));
+}
+
+html.native-app #main-content {
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+}
+
+html.native-app #toast {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+html.native-app img,
+html.native-app a {
+  -webkit-user-drag: none;
+}

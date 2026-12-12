@@ -1,0 +1,24 @@
+{
+  "appId": "com.rykulab.farm",
+  "appName": "RykuLab",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0b241c"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#0b241c",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false,
+      "splashFullScreen": true,
+      "splashImmersive": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#0d221b",
+      "style": "DARK",
+      "overlaysWebView": false
+    }
+  }
+}

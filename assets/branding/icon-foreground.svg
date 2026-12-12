@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+    <defs>
+      <linearGradient id="leaf" x1="28%" y1="2%" x2="72%" y2="98%">
+        <stop offset="0" stop-color="#6ff0bd"/><stop offset="0.42" stop-color="#34d399"/><stop offset="1" stop-color="#0f7654"/>
+      </linearGradient>
+      <linearGradient id="drop" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0" stop-color="#f5b23c"/><stop offset="1" stop-color="#d97706"/>
+      </linearGradient>
+      <mask id="leafCut">
+        <rect width="1024" height="1024" fill="#000"/>
+        <g transform="rotate(-8 512 520)">
+          <path d="M512 250 C640 300 720 420 700 560 C686 668 596 760 512 790 C428 760 338 668 324 560 C304 420 384 300 512 250 Z" fill="#fff"/>
+        </g>
+        <g transform="rotate(-8 512 520)" fill="none" stroke="#000" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M450 400 V 690"/>
+          <path d="M450 400 H 545 A 80 80 0 0 1 545 560 H 450"/>
+          <path d="M506 560 L 600 690"/>
+        </g>
+      </mask>
+    </defs>
+    <g transform="translate(512 512) scale(0.62) translate(-512 -512)">
+      <rect width="1024" height="1024" mask="url(#leafCut)" fill="url(#leaf)"/>
+      <path d="M512 812 C528 836 540 854 540 872 A 28 28 0 0 1 484 872 C484 854 496 836 512 812 Z" fill="url(#drop)"/>
+    </g>
+  </svg>

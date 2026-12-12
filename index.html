@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RYKU.LAB SMART HYDROPONIC FARM • Universal Hydroponic &amp; IoT SCADA</title>
+  <link rel="icon" type="image/png" href="assets/branding/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/branding/icon-192.png" />
+  <meta name="theme-color" content="#12352c" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -2751,6 +2754,7 @@
         });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         syncProfileAndInstalasiInputs();
+        applyBackgroundSettings();
         recalculateAll();
         renderCalendarView();
         renderRoleUI();
@@ -3130,16 +3134,21 @@
       reader.onload = function (e) {
         const img = new Image();
         img.onload = function () {
-          const maxW = 1280;
+          const maxW = 1000;
           const scale = img.width > maxW ? maxW / img.width : 1;
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          appState.bgSettings.customDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+          if (dataUrl.length > 900000) {
+            showToast('Foto terlalu besar setelah kompresi. Pilih foto yang lebih ringan.');
+            return;
+          }
+          appState.bgSettings.customDataUrl = dataUrl;
           applyBackgroundSettings();
           saveState();
-          showToast('Foto latar kebun berhasil dikompresi & disimpan.');
+          showToast('Foto latar kebun dikompresi, disimpan & disinkronkan ke cloud.');
         };
         img.src = e.target.result;
       };

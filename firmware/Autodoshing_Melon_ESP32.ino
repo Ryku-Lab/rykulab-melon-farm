@@ -266,6 +266,7 @@ unsigned long cloudLiveMs  = 0;
 unsigned long cloudReadMs  = 0;
 unsigned long cloudCmdMs   = 0;
 unsigned long cloudRetryMs = 0;
+unsigned long cloudBackoffMs = 30000UL;
 bool     cloudForce        = false;
 
 // Deklarasi Prototype Fungsi agar Kompilator Arduino IDE Tidak Error Urutan Fungsi
@@ -292,6 +293,14 @@ void kirimKipasKeSTM32();
 void kirimPerintahKipas();
 void catatPerintahKipasManual(const String& cmd);
 void kelolaSinkronKipas();
+void prosesPerintah(String pesan);
+void simpanCloudNVS();
+bool cloudLogin();
+bool cloudRefresh();
+void cloudPutLive();
+void cloudPutReading();
+void cloudPollCommands();
+void cloudTick();
 
 // =========================================================================
 // 4. FUNGSI JAM SISTEM, AUDIT LOG & KOMUNIKASI UART STM32
@@ -1347,7 +1356,7 @@ const char halamanHTML[] PROGMEM = R"rawliteral(
     </div>
     <div class="form-grid">
       <div><label>Email Akun Device</label><input type="text" id="in_cl_mail" placeholder="nama+device01@gmail.com"></div>
-      <div><label>Password Device</label><input type="password" id="in_cl_pass" placeholder="Kosongkan jika tidak diubah"></div>
+      <div><label>Password Device <a href="#" style="color:#22d3a6;font-size:0.7rem;" onclick="const p=document.getElementById('in_cl_pass');p.type=(p.type==='password'?'text':'password');return false;">lihat</a></label><input type="password" id="in_cl_pass" placeholder="Kosongkan jika tidak diubah"></div>
       <div><label>API Key Firebase</label><input type="text" id="in_cl_key" placeholder="AIza..."></div>
       <div><label>Host RTDB</label><input type="text" id="in_cl_host" placeholder="...firebasedatabase.app"></div>
       <div><label>Farm Path</label><input type="text" id="in_cl_farm" placeholder="farms/kebun01"></div>
@@ -1645,7 +1654,7 @@ const char halamanHTML[] PROGMEM = R"rawliteral(
       mqB.className = 'badge ' + (d.mq_ok ? 'bg-ok' : 'bg-warn');
       const clB = document.getElementById("cloud_badge");
       if (clB) {
-        clB.innerText = "CLOUD: " + (d.cloud_st || "OFF");
+        clB.innerText = d.cloud_st || "CLOUD: OFF";
         clB.className = "badge " + ((d.cloud_st || "").indexOf("ONLINE") >= 0 ? "bg-ok" : "bg-warn");
       }
 
@@ -2442,14 +2451,16 @@ void siapkanRouteWebServer() {
   });
 
   server.on("/api/cloud_save", HTTP_GET, []() {
-    if (server.hasArg("mail")) cloudEmail = server.arg("mail");
-    if (server.hasArg("pass") && server.arg("pass").length() > 0) cloudPass = server.arg("pass");
-    if (server.hasArg("key")) cloudApiKey = server.arg("key");
-    if (server.hasArg("host") && server.arg("host").length() > 3) cloudDbHost = server.arg("host");
-    if (server.hasArg("farm") && server.arg("farm").length() > 3) cloudFarmPath = server.arg("farm");
+    if (server.hasArg("mail")) { cloudEmail = server.arg("mail"); cloudEmail.trim(); }
+    if (server.hasArg("pass")) { String p = server.arg("pass"); p.trim(); if (p.length() > 0) cloudPass = p; }
+    if (server.hasArg("key")) { cloudApiKey = server.arg("key"); cloudApiKey.trim(); }
+    if (server.hasArg("host") && server.arg("host").length() > 3) { cloudDbHost = server.arg("host"); cloudDbHost.trim(); }
+    if (server.hasArg("farm") && server.arg("farm").length() > 3) { cloudFarmPath = server.arg("farm"); cloudFarmPath.trim(); }
     simpanCloudNVS();
     cloudIdToken = "";
     cloudRefreshToken = "";
+    cloudRetryMs = millis() - 600000UL;
+    cloudBackoffMs = 30000UL;
     cloudStatus = "CLOUD: MENYAMBUNG...";
     server.send(200, "application/json", "{\"ok\":true}");
   });
@@ -2987,14 +2998,53 @@ String cloudMinuteKey() {
   return String(b);
 }
 
+String jsonStrField(const String& src, const char* key);
+
+String jsonEscape(const String& s) {
+  String o;
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if (c == '\n') o += "\\n";
+    else if (c == '\r') o += "\\r";
+    else if (c == '\t') o += "\\t";
+    else if ((uint8_t)c < 0x20) { }
+    else o += c;
+  }
+  return o;
+}
+
+String cloudPesanError(const String& res) {
+  String msg = jsonStrField(res, "message");
+  if (msg.length() == 0) {
+    int i = res.indexOf("\"message\"");
+    if (i >= 0) {
+      int a = res.indexOf('"', res.indexOf(':', i));
+      int b = (a >= 0) ? res.indexOf('"', a + 1) : -1;
+      if (a >= 0 && b > a) msg = res.substring(a + 1, b);
+    }
+  }
+  if (msg == "INVALID_LOGIN_CREDENTIALS" || msg == "EMAIL_NOT_FOUND" || msg == "INVALID_PASSWORD") return "PASSWORD / EMAIL SALAH";
+  if (msg == "API_KEY_INVALID" || msg == "API key not valid. Please pass a valid API key.") return "API KEY SALAH";
+  if (msg == "USER_DISABLED") return "AKUN DINONAKTIFKAN";
+  if (msg == "TOO_MANY_ATTEMPTS_TRY_LATER") return "TERLALU SERING, TUNGGU";
+  if (msg.length() > 0) {
+    if (msg.length() > 28) msg = msg.substring(0, 28);
+    return msg;
+  }
+  return "";
+}
+
 String jsonStrField(const String& src, const char* key) {
-  String pat = "\"" + String(key) + "\":\"";
-  int i = src.indexOf(pat);
-  if (i < 0) return "";
-  i += pat.length();
-  int j = src.indexOf('"', i);
-  if (j < 0) return "";
-  return src.substring(i, j);
+  int k = src.indexOf(String("\"") + key + "\"");
+  if (k < 0) return "";
+  int c = src.indexOf(':', k + strlen(key) + 1);
+  if (c < 0) return "";
+  int a = src.indexOf('"', c);
+  if (a < 0) return "";
+  int b = src.indexOf('"', a + 1);
+  if (b < 0) return "";
+  return src.substring(a + 1, b);
 }
 
 bool cloudDbCall(const char* method, const String& path, const String& body, String& out) {
@@ -3020,6 +3070,11 @@ bool cloudDbCall(const char* method, const String& path, const String& body, Str
 }
 
 bool cloudLogin() {
+  cloudEmail.trim();
+  cloudPass.trim();
+  cloudApiKey.trim();
+  cloudDbHost.trim();
+  cloudFarmPath.trim();
   if (cloudEmail.length() < 3 || cloudPass.length() < 4 || cloudApiKey.length() < 10) {
     cloudStatus = "CLOUD: BELUM DIATUR";
     return false;
@@ -3032,12 +3087,13 @@ bool cloudLogin() {
   String url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + cloudApiKey;
   if (!http.begin(tls, url)) { cloudStatus = "CLOUD: URL GAGAL"; return false; }
   http.addHeader("Content-Type", "application/json");
-  String body = "{\"email\":\"" + cloudEmail + "\",\"password\":\"" + cloudPass + "\",\"returnSecureToken\":true}";
+  String body = "{\"email\":\"" + jsonEscape(cloudEmail) + "\",\"password\":\"" + jsonEscape(cloudPass) + "\",\"returnSecureToken\":true}";
   int code = http.POST(body);
   String res = http.getString();
   http.end();
   if (code != 200) {
-    cloudStatus = "CLOUD: LOGIN GAGAL (" + String(code) + ")";
+    String pesan = cloudPesanError(res);
+    cloudStatus = "CLOUD: LOGIN GAGAL (" + String(code) + ")" + (pesan.length() ? " " + pesan : "");
     Serial.println("[CLOUD] " + res);
     return false;
   }
@@ -3154,9 +3210,14 @@ void cloudTick() {
 
   unsigned long now = millis();
   if (cloudIdToken.length() < 20) {
-    if (now - cloudRetryMs < 30000UL) return;
+    if (now - cloudRetryMs < cloudBackoffMs) return;
     cloudRetryMs = now;
-    if (cloudLogin()) { cloudLiveMs = 0; cloudCmdMs = 0; cloudReadMs = 0; }
+    if (cloudLogin()) {
+      cloudLiveMs = 0; cloudCmdMs = 0; cloudReadMs = 0;
+      cloudBackoffMs = 30000UL;
+    } else if (cloudBackoffMs < 900000UL) {
+      cloudBackoffMs *= 2;
+    }
     return;
   }
   if (now - cloudTokenMs > 3000000UL) cloudRefresh();
